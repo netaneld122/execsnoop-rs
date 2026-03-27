@@ -73,24 +73,34 @@ fn event_to_record(event: &Event, maps: &Maps) -> ExecveRecord {
         .map(|s| s.trim_end_matches('\0').to_string());
     match Process::new(event.pid as i32) {
         Ok(process) => {
+            // Check reliability BEFORE reading /proc: if the timestamps don't match the process
+            // has already exec'd again, and the /proc data belongs to the newer invocation.
+            // Using .ok() avoids a panic if the map entry is unexpectedly absent.
+            let is_reliable = maps
+                .last_events
+                .get(&event.pid, 0)
+                .ok()
+                .map(|last| last.timestamp == event.timestamp)
+                .unwrap_or(false)
+                && process.is_alive();
+
             let cmdline = process.cmdline();
             let exe = process.exe();
             let execfn = get_process_execfn(event.pid).ok();
-            let last_event = maps.last_events.get(&event.pid, 0).unwrap();
-            let (cmdline, exe, execfn) =
-                if event.timestamp == last_event.timestamp && process.is_alive() {
-                    (
-                        CmdlineRecord::Reliable(cmdline),
-                        ExeRecord::Reliable(exe),
-                        ExecfnRecord::Reliable(execfn),
-                    )
-                } else {
-                    (
-                        CmdlineRecord::Unreliable(cmdline),
-                        ExeRecord::Unreliable(exe),
-                        ExecfnRecord::Unreliable(execfn),
-                    )
-                };
+
+            let (cmdline, exe, execfn) = if is_reliable {
+                (
+                    CmdlineRecord::Reliable(cmdline),
+                    ExeRecord::Reliable(exe),
+                    ExecfnRecord::Reliable(execfn),
+                )
+            } else {
+                (
+                    CmdlineRecord::Unreliable(cmdline),
+                    ExeRecord::Unreliable(exe),
+                    ExecfnRecord::Unreliable(execfn),
+                )
+            };
             ExecveRecord::ProcessData {
                 pid: event.pid,
                 comm,

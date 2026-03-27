@@ -12,8 +12,13 @@ pub struct ReadableProcessData {
 
 const NOT_AVAILABLE: &str = "<N/A>";
 
-impl From<ExecveRecord> for ReadableProcessData {
-    fn from(record: ExecveRecord) -> Self {
+impl TryFrom<ExecveRecord> for ReadableProcessData {
+    type Error = ();
+
+    /// Returns `Ok` only for `ExecveRecord::ProcessData`; all other variants yield `Err(())`.
+    /// Using `TryFrom` instead of `From` reflects that this conversion is partial — callers
+    /// must handle the case where the record is not process data.
+    fn try_from(record: ExecveRecord) -> Result<Self, Self::Error> {
         match record {
             ExecveRecord::ProcessData {
                 pid,
@@ -21,7 +26,7 @@ impl From<ExecveRecord> for ReadableProcessData {
                 exe,
                 execfn,
                 cmdline,
-            } => ReadableProcessData {
+            } => Ok(ReadableProcessData {
                 pid,
                 comm: comm.unwrap_or(NOT_AVAILABLE.to_string()),
                 exe: match exe {
@@ -38,8 +43,8 @@ impl From<ExecveRecord> for ReadableProcessData {
                     CmdlineRecord::Reliable(Ok(cmdline)) => cmdline.join(" "),
                     _ => NOT_AVAILABLE.to_string(),
                 },
-            },
-            _ => unreachable!(),
+            }),
+            _ => Err(()),
         }
     }
 }

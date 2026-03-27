@@ -18,6 +18,9 @@ pub fn get_process_execfn(pid: u32) -> anyhow::Result<String> {
     let mut buf = [0u8; PATH_MAX];
     process_memory.read_at(&mut buf, execfn_address)?;
 
-    // Convert to a String
-    Ok(std::str::from_utf8(&buf)?.trim_end_matches('\0').into())
+    // Convert to a String, stopping at the first null byte.
+    // read_at fills the rest of the buffer with adjacent stack memory (argv, env), not zeros,
+    // so trim_end_matches('\0') alone would leave garbage after the path.
+    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+    Ok(std::str::from_utf8(&buf[..end])?.to_string())
 }

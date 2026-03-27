@@ -43,7 +43,10 @@ impl EventReader {
             .take(events.read)
             .map(|buf| {
                 let event_ptr = buf.as_ptr() as *const Event;
-                unsafe { *event_ptr } // Copy the event
+                // Use read_unaligned: BytesMut provides no alignment guarantee stronger than 1,
+                // but Event requires 8-byte alignment (due to u64 timestamp). Dereferencing a
+                // misaligned pointer is UB; read_unaligned handles any alignment safely.
+                unsafe { std::ptr::read_unaligned(event_ptr) }
             })
             .collect()
     }

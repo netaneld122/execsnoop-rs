@@ -49,8 +49,19 @@ int execve_hook_exit(struct trace_event_raw_sys_exit* ctx)
         return 0;
     }
 
+    // Skip failed execve calls - the process is unchanged when execve fails,
+    // so sending the event would cause user-space to report a false positive.
+    if (ctx->ret < 0) {
+        bpf_map_delete_elem(&last_events, &pid);
+        return 0;
+    }
+
     // Send the event to user-space
     int ret = bpf_perf_event_output(ctx, &events, BPF_F_CURRENT_CPU, event, sizeof(struct event));
+
+    // Always clean up the map entry after use to prevent the map from filling up.
+    bpf_map_delete_elem(&last_events, &pid);
+
     if (ret < 0) {
         return 1;
     }

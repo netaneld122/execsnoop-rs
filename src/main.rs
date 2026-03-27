@@ -53,10 +53,15 @@ async fn main() -> anyhow::Result<()> {
                 if cli.debug {
                     info!("{:?}", record);
                 } else {
-                    info!("{:#?}", ReadableProcessData::from(record));
+                    if let Ok(readable) = ReadableProcessData::try_from(record) {
+                        info!("{:#?}", readable);
+                    }
                 }
             }
-            ExecveRecord::None => (),
+            ExecveRecord::None => {
+                // No events available; sleep briefly to avoid spinning at 100% CPU while idle.
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
             _ => {
                 info!("{:?}", record);
             }
